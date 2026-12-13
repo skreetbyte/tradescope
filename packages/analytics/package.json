@@ -9,6 +9,6 @@
     "typecheck": "tsc -b --pretty false"
   },
   "dependencies": {
-    "@tradescope/contracts": "workspace:*"
+    "@tradescope/contracts": "*"
   }
 }

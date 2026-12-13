@@ -9,7 +9,7 @@
     "typecheck": "tsc -b --pretty false"
   },
   "dependencies": {
-    "@tradescope/contracts": "workspace:*",
+    "@tradescope/contracts": "*",
     "zod": "^4.6.7"
   }
 }

@@ -4,7 +4,7 @@ services:
     runtime: node
     plan: free
     region: singapore
-    buildCommand: "corepack enable && corepack prepare pnpm@12.26.0 --activate && pnpm install --frozen-lockfile && pnpm build:packages && pnpm --filter @tradescope/api build"
+    buildCommand: "npm install --legacy-peer-deps && npm run build:packages && npm run build"
     startCommand: "node apps/api/dist/scripts/migrate.js && node apps/api/dist/main.js"
     healthCheckPath: /v1/health
     autoDeploy: true

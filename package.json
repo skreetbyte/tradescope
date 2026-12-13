@@ -2,25 +2,22 @@
   "name": "tradescope",
   "version": "0.1.0",
   "private": true,
-  "packageManager": "pnpm@12.26.0",
+  "workspaces": ["packages/*", "apps/api", "apps/mobile"],
   "scripts": {
     "build": "tsc -b apps/api",
-    "build:packages": "pnpm --filter @tradescope/contracts --filter @tradescope/analytics --filter @tradescope/providers build",
-    "typecheck": "pnpm -r --if-present typecheck",
-    "test": "pnpm build:packages && vitest run",
-    "dev:api": "pnpm --filter @tradescope/api dev",
-    "start:api": "pnpm --filter @tradescope/api start",
+    "build:packages": "npm run build --workspace=@tradescope/contracts && npm run build --workspace=@tradescope/analytics && npm run build --workspace=@tradescope/providers",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run build:packages && vitest run",
+    "dev:api": "npm run dev --workspace=@tradescope/api",
+    "start:api": "npm run start --workspace=@tradescope/api",
     "db:up": "docker compose -f infra/docker-compose.yml up -d",
     "db:down": "docker compose -f infra/docker-compose.yml down",
-    "migrate": "pnpm --filter @tradescope/api migrate"
+    "migrate": "npm run migrate --workspace=@tradescope/api"
   },
   "devDependencies": {
     "@types/node": "^24.10.0",
     "tsx": "^4.23.16",
     "typescript": "~6.0.3",
     "vitest": "^5.1.2"
-  },
-  "dependencies": {
-    "ecc-universal": "^2.2.3"
   }
 }
