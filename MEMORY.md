@@ -8,12 +8,15 @@
 ## Phase 1 state
 - API: NestJS ESM app in `apps/api`, REST `/v1/instruments|quotes|candles|health|health/feeds`, WS `/v1/stream` (snapshot, quote, candle, health, heartbeat, source_changed). MarketEngine polls gold-api (2s open / 30s closed), validates Swissquote shadow only while open, builds 1m candles from accepted ticks, persists quotes/candles/shadow/health.
 - Mobile: Expo Router app in `apps/mobile`. Overview shows price, freshness chip + reason, market state, source, MYT fetched time, validation banner, current candle. Chart screen embeds Lightweight Charts 5.4.0 (vendored as `assets/vendor/lightweight-charts.txt`, Metro `assetExts` + `expo-asset`/`expo-file-system`) in a WebView; MYT axis, no backfill, no interpolation. Shared stream via `MarketProvider`; 5s REST fallback when WS is down; reconnect backoff + 30s silent-stream watchdog; client freshness re-derivation.
-- Tests: `pnpm test` = **75 tests / 10 files** (freshness, candles, providers, engine, mobile formatting, chart data, server URL). All workspace typechecks pass; `expo export --platform android` bundles.
+- Tests: `pnpm test` = **80 tests / 11 files** (freshness, candles, providers, engine, auth, mobile formatting, chart data, server URL). All workspace typechecks pass; `expo export --platform android` bundles.
 - `LIVE` is withheld when cross-source validation is `FAILED` (`STALE · VALIDATION_FAILED`); `UNVERIFIED`/`DISCREPANCY` remain allowed and are shown in the banner. Stale shadow quotes (>180s) are ignored for validation, so a weekend Swissquote price cannot poison the check.
 - Phase 1 UAT tooling: `scripts/phase1-uat.mjs` (REST + WS, never fabricates data) and `scripts/open-market-uat.sh`. User systemd timers `tradescope-live-uat.timer` (2026-12-14 07:00 MYT) and `tradescope-live-uat-backup.timer` (2026-12-14 21:00 MYT) run the 30-minute live check; evidence lands in `artifacts/uat/live-*.{json,log}`. Manual run: `node scripts/phase1-uat.mjs --expect closed --duration-min 1`.
 - Closed-market 30-minute soak passed twice on 2026-12-13, the second on the final build: 420 quote samples, all `STALE · MARKET_CLOSED`; 360 REST samples with 0 errors; 1 WS connection, 0 errors, snapshots/quotes/health/heartbeats all received, max event gap 15.0 s; zero candles; API RSS ~125 MB stable. Evidence: `artifacts/uat/phase1-closed-2026-12-13T10-16-49-071Z.json`.
 - `--expect live` was self-tested on the closed market: it exits 1 with `no LIVE quote observed` (`artifacts/uat/selftest-expect-live.json`), so the live gate cannot pass accidentally.
-- Server URL is runtime-configurable: `settings.tsx` + `lib/config.ts` persist an override in the app documents dir (`server.json`), so a changed laptop IP no longer requires a rebuild. `lib/server-url.ts` holds pure validation (`normalizeApiUrl`, `toWsUrl`).
+- Server URL is runtime-configurable: `settings.tsx` + `lib/config.ts` persist `{ apiUrl, apiToken }` in the app documents dir (`server.json`), so a changed host or cloud URL no longer requires a rebuild. `lib/server-url.ts` holds pure validation (`normalizeApiUrl`, `toWsUrl`, `appendToken`).
+- Optional API auth for public deployments: set `API_TOKEN` to require `Authorization: Bearer <token>` on REST (except `/v1/health`) and `?token=<token>` on the WS. Empty by default, so local/LAN use is unchanged. Mobile sends the token field from Server settings; `scripts/phase1-uat.mjs --token` supports it.
+- Cloud deployment prep: `render.yaml` (Render free web service, Singapore, Node 24, migrate-on-start) + Neon free Postgres. Exact build/start commands were verified from a clean clone. Free Render services sleep after 15 min idle (~1 min cold start); Render's own free Postgres expires after 30 days, so Neon is used instead.
+- Git repo initialized on 2026-12-13 (`main`, commit `8c67874`). `artifacts/`, `.env`, `node_modules`, Android build output, and `package-lock.json` are ignored. Deployment needs a **private** GitHub repo.
 - CI: `.github/workflows/ci.yml` (Postgres service, build, test, migrate twice, health smoke).
 - Android: `apps/mobile/android/app/build/outputs/apk/release/app-release.apk`, package `com.tradescope.app`, version 0.1.0, minSdk 24, target 36. Prebuild output is gitignored; `expo-build-properties` enables cleartext HTTP. Build-time default API URL is `http://10.183.37.79:8080` (the laptop's Wi-Fi IP changed; use Server settings on-device if it changes again). The UAT APK is **debug-signed**; configure a release keystore before any distribution.
 - Gradle RAM guards for this 8 GB machine: 1 GB heap, 2 workers, parallel/daemon off, minify and PNG crunch off, `CMAKE_BUILD_PARALLEL_LEVEL=2`. Incremental rebuild takes ~3 min.
@@ -53,13 +56,18 @@
 - FX later: OANDA first, Twelve Data Basic fallback (with written confirmation).
 - No gold-api Premium for now; candles build from live ticks and persist.
 - Calendar ships without consensus; AI deferred to Phase 4.
-- Hosting: Fly.io + Neon; name: TradeScope.
+- Hosting: originally Fly.io + Neon; the owner wants **free cloud**, so the prepared path is **Render free web service + Neon free Postgres**. Fly.io is the upgrade path if cold starts or free limits become unacceptable. Name: TradeScope.
 - Build: NestJS + PostgreSQL + pg-boss, Expo/React Native, Lightweight Charts in WebView.
 - Freshness labels: LIVE / DELAYED / STALE / UNAVAILABLE / RECONNECTING; market state separate.
 - No mock data in release builds; UTC storage; MYT display.
 
 ## Next step
-- Install `artifacts/TradeScope-0.1.0-arm64.apk` on the owner's phone (same Wi-Fi). It defaults to `http://10.183.37.79:8080`; if the laptop IP changed, set it in Server settings.
-- At market open (Mon 2026-12-14 07:00 MYT / Sun 23:00 UTC), the systemd timer runs the 30-minute live UAT automatically; a backup timer retries at 21:00 MYT. Check `systemctl --user list-timers --all | grep tradescope` and `artifacts/uat/live-*.json`.
-- Owner physical-device UAT still needs the phone: install the APK, confirm Overview/Chart, then run the live checks.
+- **Free cloud deployment (owner action needed):**
+  1. `gh auth login` (GitHub.com → HTTPS → browser), then create the private repo: `gh repo create tradescope --private --source=. --remote=origin --push`.
+  2. Sign up at `https://dashboard.render.com/register` with GitHub. New → Blueprint → select `tradescope`; `render.yaml` is detected.
+  3. Sign up at `https://console.neon.tech`, create a project in Singapore, copy the **pooled** connection string, and paste it as `DATABASE_URL` in Render.
+  4. Deploy. Copy the `https://…onrender.com` URL and the generated `API_TOKEN` from the Render environment.
+  5. In the app: Server settings → cloud URL + token → Save. Test from mobile data (not Wi-Fi).
+- At market open (Mon 2026-12-14 07:00 MYT / Sun 23:00 UTC), the systemd timer runs the 30-minute live UAT automatically; a backup timer retries at 21:00 MYT. Check `systemctl --user list-timers --all | grep tradescope` and `artifacts/uat/live-*.json`. Run the cloud equivalent with `node scripts/phase1-uat.mjs --url <cloud-url> --token <token> --expect live --duration-min 30`.
+- Install `artifacts/TradeScope-0.1.0-arm64.apk` on the owner's phone (same Wi-Fi for local UAT; cloud URL/token for remote). Confirm Overview/Chart and the live checks.
 - Then ask the owner for the Phase 1 gate before starting Phase 2 (FX + calendar). Phase 2 is also blocked on OANDA account/token or Twelve Data API key; no FX credentials exist in `.env`.
