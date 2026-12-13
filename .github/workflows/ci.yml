@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: tradescope
+          POSTGRES_PASSWORD: tradescope
+          POSTGRES_DB: tradescope
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tradescope -d tradescope"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgres://tradescope:tradescope@localhost:5432/tradescope
+      DATA_MODE: personal
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm test
+      - run: pnpm --filter @tradescope/mobile typecheck
+      - run: pnpm migrate
+      - run: pnpm migrate
+
+      - name: Start API and smoke-test health
+        run: |
+          nohup node apps/api/dist/main.js > /tmp/api.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8080/v1/health; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/api.log
+          exit 1

@@ -1,0 +1,19 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: tradescope
+      POSTGRES_PASSWORD: tradescope
+      POSTGRES_DB: tradescope
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tradescope -d tradescope"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - tradescope_pg:/var/lib/postgresql/data
+
+volumes:
+  tradescope_pg:

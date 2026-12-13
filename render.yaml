@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: tradescope-api
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: "corepack enable && corepack prepare pnpm@12.26.0 --activate && pnpm install --frozen-lockfile && pnpm build:packages && pnpm --filter @tradescope/api build"
+    startCommand: "node apps/api/dist/scripts/migrate.js && node apps/api/dist/main.js"
+    healthCheckPath: /v1/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: DATA_MODE
+        value: personal
+      - key: API_TOKEN
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false

@@ -1,0 +1,15 @@
+node_modules/
+dist/
+build/
+coverage/
+.env
+.env.*
+!.env.example
+.expo/
+.expo-shared/
+*.tsbuildinfo
+.DS_Store
+apps/mobile/android/
+apps/mobile/ios/
+artifacts/
+package-lock.json
